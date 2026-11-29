@@ -2160,3 +2160,9 @@ ul {
 .carta-vivo__nota { margin-top: 0; }
 .promos-vivo, .feriados-vivo { padding-left: 1.2rem; }
 .feriados-vivo-wrap { margin: 1rem 0; }
+
+/* Control de 18 años de las bebidas alcohólicas en la carta (2026-11-29). */
+.gate-18 { border: 1px dashed rgba(255, 255, 255, 0.35); }
+.gate-18 p { margin: 0.5rem 0; }
+.gate-18__acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.menu-carta-nota { grid-column: 1 / -1; font-size: 0.95rem; opacity: 0.85; }
