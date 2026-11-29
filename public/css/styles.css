@@ -2166,3 +2166,8 @@ ul {
 .gate-18 p { margin: 0.5rem 0; }
 .gate-18__acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .menu-carta-nota { grid-column: 1 / -1; font-size: 0.95rem; opacity: 0.85; }
+
+/* Banner de Antojos en <picture> (2026-11-29): la imagen sigue siendo el elemento flex y
+   width/height solo reservan la proporción (no la fuerzan). */
+.comida-imagenes picture { display: contents; }
+.comida-banner-img { height: auto; }
