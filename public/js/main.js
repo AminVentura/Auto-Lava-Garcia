@@ -286,10 +286,24 @@ function pintarMesa() {
     if (aviso) aviso.textContent = '';
 }
 
+// Regla de alcohol y de 18 años: public/js/carta-alcohol.js (se carga antes que este archivo).
+// Si faltara, se trata toda bebida como alcohólica y nadie confirma edad: falla cerrado.
+const REGLA_ALCOHOL = window.CartaAlcohol || {
+    esAlcohol: (item) => /bebida/i.test(String(item?.categoria || '')),
+    edadConfirmada: () => false,
+    dijoMenor: () => false,
+    responderEdad: () => {},
+};
+
 function agregarAMesa(item) {
+    if (item.alcohol && !REGLA_ALCOHOL.edadConfirmada()) {
+        const aviso = document.getElementById('mesa-aviso');
+        if (aviso) aviso.textContent = 'Las bebidas alcohólicas solo se pueden pedir si confirmas que tienes 18 años o más.';
+        return;
+    }
     const previa = mesaLineas.get(item.id);
     const qty = Math.min(99, (previa?.qty || 0) + 1);
-    mesaLineas.set(item.id, { nombre: item.nombre, qty });
+    mesaLineas.set(item.id, { nombre: item.nombre, qty, alcohol: Boolean(item.alcohol) });
     pintarMesa();
 }
 
@@ -339,6 +353,12 @@ async function enviarMesa(event) {
     }
     if (!form.terminos.checked || !form.privacidad.checked) {
         aviso.textContent = 'Marca Términos y Privacidad para enviar el pedido.';
+        return;
+    }
+    if (!REGLA_ALCOHOL.edadConfirmada() && [...mesaLineas.values()].some((fila) => fila.alcohol)) {
+        for (const [id, fila] of [...mesaLineas.entries()]) if (fila.alcohol) mesaLineas.delete(id);
+        pintarMesa();
+        aviso.textContent = 'Quitamos las bebidas alcohólicas: solo se piden si confirmas que tienes 18 años o más.';
         return;
     }
     aviso.textContent = 'Enviando a la cocina…';
@@ -471,18 +491,24 @@ async function initDynamicMenu() {
             .map((item) => ({ ...item, priceText: formatMenuPrice(item), foto: fotoDePlato(item) }));
         if (items.length === 0) return;
 
-        const grouped = items.filter((item) => !IDS_TIPO.has(item.id)).reduce((acc, item) => {
+        const agrupar = (lista) => lista.filter((item) => !IDS_TIPO.has(item.id)).reduce((acc, item) => {
             if (!acc[item.categoria]) acc[item.categoria] = [];
             acc[item.categoria].push(item);
             return acc;
         }, {});
+        // Alcohol aparte (2026-11-29): no se lista ni se pide sin confirmar 18 años, y solo en menu.html
+        // (la página del pedido de mesa, sin anuncios). En la portada y el formulario de WhatsApp no sale.
+        const grouped = agrupar(items.filter((item) => !REGLA_ALCOHOL.esAlcohol(item)));
+        const alcohol = items.filter((item) => REGLA_ALCOHOL.esAlcohol(item));
+        const alcoholAgrupado = Object.values(agrupar(alcohol)).flat();
 
-        menuGrid.innerHTML = Object.entries(grouped).map(([category, entries]) => (
+        const categoriaHtml = (category, entries, esBebidaAlcoholica) => (
             '<div class="menu-category">' +
                 '<h3>' + escapeHtml(category) + '</h3>' +
                 '<ul>' +
                     entries.map((item) => {
                         const hijos = hijosDeTipo(item, items);
+                        const marca = esBebidaAlcoholica ? ' data-alcohol="1"' : '';
                         return (
                         '<li class="menu-plato">' +
                             '<span>' + escapeHtml(item.nombre) + '</span>' +
@@ -491,8 +517,8 @@ async function initDynamicMenu() {
                             (item.foto || (mesaForm && category !== 'Mercancías')
                                 ? '<span class="menu-plato-acciones">' +
                                     (item.foto ? '<button type="button" class="menu-foto-btn" data-foto="' + escapeHtml(item.foto) + '" data-nombre="' + escapeHtml(item.nombre) + '">Ver foto</button>' : '') +
-                                    (mesaForm && category !== 'Mercancías' && !hijos.length ? '<button type="button" class="menu-mesa-btn" data-id="' + escapeHtml(item.id) + '" data-nombre="' + escapeHtml(item.nombre) + '">Agregar a la mesa</button>' : '') +
-                                    hijos.map((h) => mesaForm ? '<button type="button" class="menu-mesa-btn" data-id="' + escapeHtml(h.id) + '" data-nombre="' + escapeHtml(h.nombre) + '">Agregar ' + escapeHtml(h.nombre) + '</button>' : '').join('') +
+                                    (mesaForm && category !== 'Mercancías' && !hijos.length ? '<button type="button" class="menu-mesa-btn" data-id="' + escapeHtml(item.id) + '" data-nombre="' + escapeHtml(item.nombre) + '"' + marca + '>Agregar a la mesa</button>' : '') +
+                                    hijos.map((h) => mesaForm ? '<button type="button" class="menu-mesa-btn" data-id="' + escapeHtml(h.id) + '" data-nombre="' + escapeHtml(h.nombre) + '"' + marca + '>Agregar ' + escapeHtml(h.nombre) + '</button>' : '').join('') +
                                   '</span>'
                                 : '') +
                         '</li>'
@@ -500,13 +526,37 @@ async function initDynamicMenu() {
                     }).join('') +
                 '</ul>' +
             '</div>'
-        )).join('');
+        );
+
+        let bloqueAlcohol = '';
+        if (alcohol.length && mesaForm) {
+            if (REGLA_ALCOHOL.edadConfirmada()) {
+                bloqueAlcohol = categoriaHtml('Bebidas alcohólicas (solo mayores de 18)', alcoholAgrupado, true);
+            } else if (REGLA_ALCOHOL.dijoMenor()) {
+                bloqueAlcohol = '<div class="menu-category gate-18"><h3>Bebidas alcohólicas</h3><p>Indicaste que eres menor de 18 años: no puedes ver ni pedir bebidas alcohólicas.</p></div>';
+            } else {
+                bloqueAlcohol = '<div class="menu-category gate-18" data-gate-18><h3>Bebidas alcohólicas</h3>' +
+                    '<p>Solo para mayores de 18 años, conforme a la ley dominicana. Para ver la lista y pedirlas, confirme su edad.</p>' +
+                    '<p class="gate-18__acciones"><button type="button" class="btn btn-secondary" data-edad="si">Tengo 18 años o más</button> ' +
+                    '<button type="button" class="btn btn-secondary" data-edad="no">Soy menor de 18</button></p></div>';
+            }
+        } else if (alcohol.length) {
+            bloqueAlcohol = '<div class="menu-category gate-18"><h3>Bebidas alcohólicas</h3><p>Solo para mayores de 18 años. Están en la <a href="/menu.html">carta</a>, después de confirmar la edad.</p></div>';
+        }
+
+        menuGrid.innerHTML = Object.entries(grouped).map(([category, entries]) => categoriaHtml(category, entries, false)).join('') + bloqueAlcohol;
 
         menuGrid.querySelectorAll('.menu-foto-btn').forEach((btn) => {
             btn.addEventListener('click', () => verFotoPlato(btn.dataset.nombre || 'Plato', btn.dataset.foto || ''));
         });
         menuGrid.querySelectorAll('.menu-mesa-btn').forEach((btn) => {
-            btn.addEventListener('click', () => agregarAMesa({ id: btn.dataset.id, nombre: btn.dataset.nombre || 'Plato' }));
+            btn.addEventListener('click', () => agregarAMesa({ id: btn.dataset.id, nombre: btn.dataset.nombre || 'Plato', alcohol: btn.dataset.alcohol === '1' }));
+        });
+        menuGrid.querySelectorAll('[data-edad]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                REGLA_ALCOHOL.responderEdad(btn.dataset.edad === 'si');
+                initDynamicMenu();
+            });
         });
 
         if (pedidoGrid) {

@@ -80,6 +80,7 @@ jobs:
       - name: Generar public/ (datos, QR, sitemap y versión del pie, como el prebuild de Vercel)
         run: |
           npm run sync:data
+          npm run carta:estatica
           npm run qr:generate
           npm run sitemap
           npm run version:web

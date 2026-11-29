@@ -10,12 +10,13 @@
     "qr:generate": "node scripts/generate-qr.mjs",
     "sitemap": "node generate-sitemap.js",
     "version:web": "node scripts/version-web.mjs",
-    "prebuild": "npm run sync:data && npm run qr:generate && npm run sitemap && npm run version:web",
+    "prebuild": "npm run sync:data && npm run carta:estatica && npm run qr:generate && npm run sitemap && npm run version:web",
     "build": "next build",
     "start": "next start",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "carta:estatica": "node scripts/carta-estatica.mjs"
   },
   "repository": {
     "type": "git",
